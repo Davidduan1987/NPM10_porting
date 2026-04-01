@@ -1,0 +1,9 @@
+# Copyright (c) 2025 Nordic Semiconductor
+# SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+
+menu "Drivers"
+rsource "charger/Kconfig"
+rsource "regulator/Kconfig"
+rsource "sensor/Kconfig"
+rsource "mfd/Kconfig"
+endmenu

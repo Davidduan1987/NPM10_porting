@@ -1,0 +1,15 @@
+menu "Zephyr"
+source "Kconfig.zephyr"
+endmenu
+
+menu "Sample configuration"
+
+config APP_BATTERY_MODEL_FILENAME
+	string "Name of the battery model file to use"
+	default "battery_model.inc"
+
+config APP_BATTERY_CURRENT_FULL_SCALE_MA
+	int "Battery current full scale value in mA"
+	default 32
+
+endmenu

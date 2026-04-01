@@ -1,0 +1,1 @@
+add_subdirectory(npm10xx_adc)

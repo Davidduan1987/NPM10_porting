@@ -1,0 +1,31 @@
+/*
+ * Copyright (c) 2026 Nordic Semiconductor ASA
+ * SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include "i2c_config.dtsi"
+
+&pmic_i2c {
+	npm1012: pmic@6a {
+		reg = <0x6a>;
+		compatible = "nordic,npm10xx";
+
+		#include "pmic_interrupt.dtsi"
+
+		charger {
+			compatible = "nordic,npm10xx-charger";
+			charging-enable;
+			term-voltage-microvolt = <4200000>;
+			charge-current-microamp = <10000>;
+			term-current-percent = "6.25%";
+
+			/* (weak charger) add vbus-limit-microamp and vbusdpm-microvolt as needed */
+		};
+
+		adc {
+			compatible = "nordic,npm10xx-adc";
+			thermistor-beta = <3434>;
+		};
+	};
+};

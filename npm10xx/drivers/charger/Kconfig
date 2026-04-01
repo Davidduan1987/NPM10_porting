@@ -1,0 +1,3 @@
+if CHARGER
+rsource "Kconfig.npm10xx"
+endif
