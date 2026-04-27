@@ -1,159 +1,104 @@
-# nPM10xx Driver Porting to NCS v3.3.0-preview3
+# nPM10xx Driver Porting to NCS v3.3.0
 
-This repository contains the **nPM10xx PMIC driver** ported from the standalone
-`npm10xx-zephyr` SDK to **Nordic nRF Connect SDK (NCS) v3.3.0-preview3** (Zephyr 4.3.99),
-along with a working **Fuel Gauge sample application** tested on the
-`nrf54lm20dk/nrf54lm20b/cpuapp` board.
+This repository contains the nPM10xx PMIC driver ported from the standalone
+`npm10xx-zephyr` codebase into an NCS v3.3.0 environment, together with a working
+Fuel Gauge sample application for `nrf54lm20dk/nrf54lm20b/cpuapp`.
 
-> **Status:** Tested and building successfully on NCS v3.3.0-preview3.
+The branch requested for this upload is:
 
----
+```bash
+npm10_porting_v3_3_0
+```
 
 ## Repository Structure
 
-```
+```text
 NPM10_porting/
-├── npm10xx/            # nPM10xx Zephyr extra module (drivers + DTS bindings + headers)
-│   ├── drivers/
-│   │   ├── charger/    # Charger driver (nordic,npm10xx-charger)
-│   │   ├── mfd/        # MFD parent driver (nordic,npm10xx)
-│   │   ├── regulator/  # Regulator driver (nordic,npm10xx-regulator)
-│   │   └── sensor/nordic/npm10xx_adc/  # ADC sensor driver (nordic,npm10xx-adc)
-│   ├── dts/bindings/   # DTS binding YAML files for all sub-devices
-│   ├── include/        # Public API headers
-│   └── zephyr/
-│       └── module.yml  # Zephyr module registration
-└── fuel_gauge/         # Fuel Gauge sample application
-    ├── CMakeLists.txt
-    ├── prj.conf
-    ├── app.overlay     # PMIC DTS configuration (I2C + charger parameters)
-    ├── i2c_config.dtsi # I2C instance and pin assignment (adapt to your hardware)
-    ├── pmic_interrupt.dtsi  # PMIC IRQ GPIO configuration (adapt to your hardware)
-    └── src/
-        ├── main.c
-        ├── fuel_gauge.c / .h
-        ├── battery_model.inc        # Generic 3-temperature battery model
-        └── battery_model_20mAh.inc  # LP18l917 20 mAh specific model
+├── npm10xx/                     # Zephyr extra module for nPM10xx
+├── fuel_gauge/                  # Sample application
+└── npm10xx_porting_guide.docx   # Word porting guide, updated with OTP content
 ```
 
----
+## New In `npm10_porting_v3_3_0`
 
-## Prerequisites
+Compared with the earlier `npm10_porting` branch, this branch adds the following:
 
-| Component | Version |
-|-----------|---------|
-| nRF Connect SDK | v3.3.0-preview3 |
-| Zephyr (bundled) | 4.3.99 |
-| nrfxlib (bundled) | NCS v3.3.0 built-in — includes `nrf_fuel_gauge` |
-| west | ≥ 1.4.0 |
+1. Complete synchronization of the current `fuel_gauge` application updates.
+2. A new OTP operation implementation in `fuel_gauge/src/otp_config.c`.
+3. Shell commands for OTP status reading and OTP programming.
+4. Optional OTP lock programming after the target UICR fields are configured.
+5. Updated README documentation describing the OTP workflow and usage method.
+6. Updated `npm10xx_porting_guide.docx` with a dedicated OTP section.
 
----
+## OTP Mode Added In This Branch
 
-## Getting Started
+This branch adds a full User OTP workflow for nPM10xx.
 
-### 1. Clone this repository
+Implemented target behavior:
+
+| Item | Register / UICR | Result |
+|------|------------------|--------|
+| `BOOTMON` | `RESET.CONFIG[0]` -> UICR bit 85 | Programmed to `Enabled` |
+| `TPWRDN` | `RESET.CONFIG[2:1]` -> UICR bits `[87:86]` | `350 ms`, which is already the default `0b00`, so no burn is required |
+| `OTP lock` | `OTP.LOCK.STATE` -> UICR bit 92 | Optional, controlled by user |
+
+Important constraints from the datasheet:
+
+1. OTP is permanent and only supports bit transitions from `0 -> 1`.
+2. VBUS must be present for OTP programming.
+3. Junction temperature must stay within the OTP programming range.
+4. If OTP lock is burned, no further UICR programming is possible.
+
+## OTP Usage
+
+After flashing the firmware, enter the Zephyr shell over UART and use:
 
 ```bash
-git clone https://github.com/Davidduan1987/NPM10_porting.git
-cd NPM10_porting
-git checkout npm10_porting
+# Read current RESET.CONFIG and OTP lock status
+npm10xx otp read
+
+# Program BOOTMON=Enabled
+npm10xx otp program
+
+# Program BOOTMON=Enabled and then burn OTP lock
+npm10xx otp program lock
 ```
 
-### 2. Adapt hardware configuration
+Behavior summary:
 
-Edit the following files in `fuel_gauge/` before building:
+1. `npm10xx otp read` reads `RESET.CONFIG` and `OTP.READLOCK`.
+2. `npm10xx otp program` performs the full UICR programming sequence for BOOTMON.
+3. `npm10xx otp program lock` additionally executes datasheet step 11 and burns the OTP lock bit.
+4. After successful OTP programming, remove VBUS and power-cycle the chip so the new UICR values take effect.
 
-**`i2c_config.dtsi`** — I2C instance and pins:
-```dts
-/* Change i2c21 to your board's I2C instance */
-pmic_i2c: &i2c21 {
-    pinctrl-0 = <&i2c21_default>;
-    /* Update TWIM_SDA / TWIM_SCL to your GPIO port/pin */
-};
+## Word Guide
+
+The file below is included in this branch and uploaded together with the project:
+
+```text
+npm10xx_porting_guide.docx
 ```
 
-**`pmic_interrupt.dtsi`** — PMIC IRQ GPIO:
-```dts
-/* Update gpio0 pin 4 to the GPIO connected to PMIC IRQ output */
-host-int-gpios = <&gpio0 4 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+The guide now includes:
+
+1. The overall porting method for NCS v3.3.0.
+2. The added OTP operation mode.
+3. The OTP register map and programming sequence.
+4. The shell usage method for `npm10xx otp read`, `npm10xx otp program`, and `npm10xx otp program lock`.
+5. The optional OTP lock flow and its irreversible consequence.
+
+## Build Notes
+
+The sample application is under `fuel_gauge/` and uses the sibling `npm10xx/` folder
+through `ZEPHYR_EXTRA_MODULES`.
+
+For Windows + NCS v3.3.0, the tested build path is:
+
+```powershell
+nrfutil toolchain-manager launch --install-dir c:\ncs -- west build -b nrf54lm20dk/nrf54lm20b/cpuapp fuel_gauge
 ```
-
-**`app.overlay`** — charge parameters:
-```dts
-term-voltage-microvolt = <4200000>;     /* battery termination voltage */
-charge-current-microamp = <10000>;      /* charge current */
-thermistor-beta = <3434>;               /* NTC beta value */
-```
-
-### 3. Build
-
-Using the nRF Connect VS Code extension:
-- Add a new build configuration, select target board
-- Set Application path to `fuel_gauge/`
-- Click **Build**
-
-Using `west` on the command line:
-```bash
-# Activate the NCS virtual environment first
-source .venv/bin/activate   # Linux/macOS
-# or on Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-
-west build -b nrf54lm20dk/nrf54lm20b/cpuapp fuel_gauge
-west flash
-```
-
----
-
-## How It Works
-
-The `npm10xx/` directory is a **Zephyr extra module** — it adds drivers, DTS bindings,
-and headers without modifying any NCS core files. The `fuel_gauge/CMakeLists.txt`
-registers it automatically via `ZEPHYR_EXTRA_MODULES` using a relative path:
-
-```cmake
-list(APPEND ZEPHYR_EXTRA_MODULES "${CMAKE_CURRENT_SOURCE_DIR}/../npm10xx")
-```
-
-This means you can clone this repo anywhere on your machine; as long as NCS v3.3.0
-is installed and `ZEPHYR_BASE` is set, the build will find everything it needs.
-
----
-
-## Driver Components
-
-| Driver | Kconfig symbol | DT compatible | Header |
-|--------|---------------|---------------|--------|
-| MFD (parent) | `CONFIG_MFD_NPM10XX` | `nordic,npm10xx` | `drivers/mfd/npm10xx.h` |
-| Charger | `CONFIG_CHARGER_NPM10XX` | `nordic,npm10xx-charger` | `drivers/charger/npm10xx.h` |
-| Regulator | `CONFIG_REGULATOR_NPM10XX` | `nordic,npm10xx-regulator` | `dt-bindings/regulator/npm10xx.h` |
-| ADC sensor | `CONFIG_NPM10XX_ADC` | `nordic,npm10xx-adc` | `drivers/sensor/npm10xx.h` |
-
----
-
-## Known Porting Notes
-
-1. **`zephyr/module.yml` — `cmake: .`** (not `cmake: CMakeLists.txt`)  
-   The `cmake` key must point to a *directory*, not a filename.
-
-2. **`EXTRA_DTC_OVERLAY_FILE` in sysbuild mode**  
-   When building with sysbuild, `app.overlay` is not auto-detected. The `CMakeLists.txt`
-   explicitly sets `EXTRA_DTC_OVERLAY_FILE` to work around this.
-
-3. **GPIO dt-bindings include in overlay**  
-   `app.overlay` must include `<zephyr/dt-bindings/gpio/gpio.h>` at the top, otherwise
-   `GPIO_ACTIVE_LOW` / `GPIO_PULL_UP` macros are undefined during DTS preprocessing.
-
----
-
-## Rollback
-
-This porting adds no files to NCS itself. To remove it, simply delete this repo clone.
-No NCS core files were modified.
-
----
 
 ## License
 
 Driver source code originated from the `npm10xx-zephyr` repository by Even Realities /
-Nordic Semiconductor. See individual source files for license headers.
+Nordic Semiconductor. See source file headers for license details.

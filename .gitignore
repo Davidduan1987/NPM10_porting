@@ -1,5 +1,6 @@
 # Zephyr / NCS build output
 build/
+build_repo/
 twister-out/
 .west/
 
@@ -33,3 +34,5 @@ __pycache__/
 node_modules/
 *.docx
 gen_doc.js
+!npm10xx_porting_guide.docx
+!fuel_gauge/gen_doc.js
